@@ -53,8 +53,8 @@
 
 1. **Back up your FM-1 first** using **M-Flasher** (full 2 MB flash backup).
 2. Download the verified `.fwsc` package from [Releases](https://github.com/maestroaamann/fm1-cvmaestro/releases/latest) (or `firmware/` in this repo):
-   - **`cvmaestro-1.0.0.fwsc`** — Full build with Bluetooth MIDI + USB-MIDI + USB Audio (**recommended**)
-   - **`cvmaestro-usb-1.0.0.fwsc`** — USB-only build (no BLE stack)
+   - **`cvmaestro-1.0.1.fwsc`** — Full build with Bluetooth MIDI + USB-MIDI + USB Audio (**recommended**)
+   - **`cvmaestro-usb-1.0.1.fwsc`** — USB-only build (no BLE stack)
 3. Flash via **M-Flasher** (hold **`REC`** while powering on if you ever need recovery mode).
 
 ## Building from Source

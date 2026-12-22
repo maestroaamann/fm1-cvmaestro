@@ -511,36 +511,38 @@ static PLAT_RAM_CODE __attribute__((noinline)) void cv_dsp_loop(int32_t *lr, con
 
         /* ========== 4. 8-ALGORITHM STUDIO / HALL / PLATE / SHIMMER REVERB ========== */
         if (b->rev_on && b->rev_mix > 0.002f) {
-            float rin = (mix_l + mix_r) * 0.46f;
+            float rin = (mix_l + mix_r) * 0.44f;
             float d = b->rev_diff;
+            float d2 = d * 0.85f;
             float dec = b->rev_decay;
             float dmp = b->rev_damp;
-            float x, t, xl, xr, out_l, out_r;
+            float x, t, v, xl, xr, out_l, out_r;
+            uint32_t t_rd, t_ld;
 
-            /* Optional angelic octave-up Shimmer pitch-shifter (DC-blocked & soft-limited) */
+            /* Feed-forward octave-up Shimmer pitch-shifter (ZERO feedback loop!) */
             if (b->rev_shim > 0.005f) {
                 uint32_t swr = fx.shim_wr;
-                float sph, s1, s2, w1, w2, d1, d2, sh, sh_dc;
-                shim_buf[swr] = cv_sat(rin + (fx.rv_l_out + fx.rv_r_out) * 0.16f);
+                float sph, s1, s2, w1, w2, d1, d2s, sh, sh_dc;
+                shim_buf[swr] = rin;
                 sph = fx.shim_ph + (1.0f / 1024.0f);
                 if (sph >= 1.0f) sph -= 1.0f;
                 fx.shim_ph = sph;
 
                 d1 = (1.0f - sph) * 1024.0f + 16.0f;
-                d2 = (1.0f - (sph < 0.5f ? sph + 0.5f : sph - 0.5f)) * 1024.0f + 16.0f;
+                d2s = (1.0f - (sph < 0.5f ? sph + 0.5f : sph - 0.5f)) * 1024.0f + 16.0f;
                 w1 = (sph < 0.5f) ? (sph * 2.0f) : ((1.0f - sph) * 2.0f);
                 w2 = 1.0f - w1;
 
                 {
-                    int32_t i1 = (int32_t)d1, i2 = (int32_t)d2;
-                    float f1 = d1 - (float)i1, f2 = d2 - (float)i2;
+                    int32_t i1 = (int32_t)d1, i2 = (int32_t)d2s;
+                    float f1 = d1 - (float)i1, f2 = d2s - (float)i2;
                     uint32_t a1 = (swr - (uint32_t)i1) & SHIM_MASK;
                     uint32_t a2 = (swr - (uint32_t)i2) & SHIM_MASK;
                     s1 = shim_buf[a1] + (shim_buf[(a1 - 1u) & SHIM_MASK] - shim_buf[a1]) * f1;
                     s2 = shim_buf[a2] + (shim_buf[(a2 - 1u) & SHIM_MASK] - shim_buf[a2]) * f2;
                 }
                 sh = s1 * w1 + s2 * w2;
-                fx.shim_lp += (sh - fx.shim_lp) * 0.36f;
+                fx.shim_lp += (sh - fx.shim_lp) * 0.34f;
                 sh_dc = fx.shim_lp - fx.shim_dc_x + 0.992f * fx.shim_dc_y;
                 fx.shim_dc_x = fx.shim_lp;
                 fx.shim_dc_y = sh_dc;
@@ -548,53 +550,51 @@ static PLAT_RAM_CODE __attribute__((noinline)) void cv_dsp_loop(int32_t *lr, con
                 fx.shim_wr = (swr + 1u) & SHIM_MASK;
             }
 
-            /* 4-stage input diffuser */
+            /* 4-stage TRUE unity-gain Schroeder input diffuser (|H(jw)| == 1.000) */
             x = cv_sat(rin);
-            t = rv_ap1[fx.rv_i1]; rv_ap1[fx.rv_i1] = x + t * d; x = t - x * d;
+            t = rv_ap1[fx.rv_i1]; v = x + t * d;  rv_ap1[fx.rv_i1] = v; x = t - v * d;
             if (++fx.rv_i1 >= RV_AP1) fx.rv_i1 = 0u;
-            t = rv_ap2[fx.rv_i2]; rv_ap2[fx.rv_i2] = x + t * d; x = t - x * d;
+            t = rv_ap2[fx.rv_i2]; v = x + t * d;  rv_ap2[fx.rv_i2] = v; x = t - v * d;
             if (++fx.rv_i2 >= RV_AP2) fx.rv_i2 = 0u;
-            t = rv_ap3[fx.rv_i3]; rv_ap3[fx.rv_i3] = x + t * (d * 0.85f); x = t - x * (d * 0.85f);
+            t = rv_ap3[fx.rv_i3]; v = x + t * d2; rv_ap3[fx.rv_i3] = v; x = t - v * d2;
             if (++fx.rv_i3 >= RV_AP3) fx.rv_i3 = 0u;
-            t = rv_ap4[fx.rv_i4]; rv_ap4[fx.rv_i4] = x + t * (d * 0.85f); x = t - x * (d * 0.85f);
+            t = rv_ap4[fx.rv_i4]; v = x + t * d2; rv_ap4[fx.rv_i4] = v; x = t - v * d2;
             if (++fx.rv_i4 >= RV_AP4) fx.rv_i4 = 0u;
 
-            /* Subtle tank modulation prevents metallic ringing */
-            fx.rv_lfo_ph += 0.35f * CV_INV_SR;
-            if (fx.rv_lfo_ph >= 1.0f) fx.rv_lfo_ph -= 1.0f;
-
-            /* Left figure-8 tank */
-            xl = cv_sat(x + fx.rv_r_out * dec);
-            t = rv_la1[fx.rv_la1]; rv_la1[fx.rv_la1] = xl - t * 0.56f; xl = t + xl * 0.56f;
+            /* Left figure-8 tank (strictly passive: loop gain <= dec < 0.82!) */
+            xl = x + fx.rv_r_out * dec;
+            t = rv_la1[fx.rv_la1]; v = xl - t * 0.50f; rv_la1[fx.rv_la1] = v; xl = t + v * 0.50f;
             if (++fx.rv_la1 >= RV_LA1) fx.rv_la1 = 0u;
             rv_ld1[fx.rv_ld1] = xl;
             if (++fx.rv_ld1 >= RV_LD1) fx.rv_ld1 = 0u;
             xl = rv_ld1[fx.rv_ld1];
             fx.rv_lpf_l += (xl - fx.rv_lpf_l) * dmp;
             xl = fx.rv_lpf_l * dec;
-            t = rv_la2[fx.rv_la2]; rv_la2[fx.rv_la2] = xl + t * 0.48f; xl = t - xl * 0.48f;
+            t = rv_la2[fx.rv_la2]; v = xl + t * 0.42f; rv_la2[fx.rv_la2] = v; xl = t - v * 0.42f;
             if (++fx.rv_la2 >= RV_LA2) fx.rv_la2 = 0u;
             rv_ld2[fx.rv_ld2] = xl;
             if (++fx.rv_ld2 >= RV_LD2) fx.rv_ld2 = 0u;
             fx.rv_l_out = rv_ld2[fx.rv_ld2];
 
-            /* Right figure-8 tank */
-            xr = cv_sat(x + fx.rv_l_out * dec);
-            t = rv_ra1[fx.rv_ra1]; rv_ra1[fx.rv_ra1] = xr - t * 0.56f; xr = t + xr * 0.56f;
+            /* Right figure-8 tank (strictly passive: loop gain <= dec < 0.82!) */
+            xr = x + fx.rv_l_out * dec;
+            t = rv_ra1[fx.rv_ra1]; v = xr - t * 0.50f; rv_ra1[fx.rv_ra1] = v; xr = t + v * 0.50f;
             if (++fx.rv_ra1 >= RV_RA1) fx.rv_ra1 = 0u;
             rv_rd1[fx.rv_rd1] = xr;
             if (++fx.rv_rd1 >= RV_RD1) fx.rv_rd1 = 0u;
             xr = rv_rd1[fx.rv_rd1];
             fx.rv_lpf_r += (xr - fx.rv_lpf_r) * dmp;
             xr = fx.rv_lpf_r * dec;
-            t = rv_ra2[fx.rv_ra2]; rv_ra2[fx.rv_ra2] = xr + t * 0.48f; xr = t - xr * 0.48f;
+            t = rv_ra2[fx.rv_ra2]; v = xr + t * 0.42f; rv_ra2[fx.rv_ra2] = v; xr = t - v * 0.42f;
             if (++fx.rv_ra2 >= RV_RA2) fx.rv_ra2 = 0u;
             rv_rd2[fx.rv_rd2] = xr;
             if (++fx.rv_rd2 >= RV_RD2) fx.rv_rd2 = 0u;
             fx.rv_r_out = rv_rd2[fx.rv_rd2];
 
-            out_l = 0.62f * fx.rv_l_out + 0.38f * rv_rd1[(fx.rv_rd1 + 421u) % RV_RD1];
-            out_r = 0.62f * fx.rv_r_out + 0.38f * rv_ld1[(fx.rv_ld1 + 503u) % RV_LD1];
+            t_rd = fx.rv_rd1 + 421u; if (t_rd >= RV_RD1) t_rd -= RV_RD1;
+            t_ld = fx.rv_ld1 + 503u; if (t_ld >= RV_LD1) t_ld -= RV_LD1;
+            out_l = 0.62f * fx.rv_l_out + 0.38f * rv_rd1[t_rd];
+            out_r = 0.62f * fx.rv_r_out + 0.38f * rv_ld1[t_ld];
 
             mix_l += out_l * b->rev_mix;
             mix_r += out_r * b->rev_mix;
@@ -1165,47 +1165,47 @@ static void setup_reverb(cv_block_t *blk)
 
     switch (rt) {
     case CV_REV_ROOM:   /* Tight intimate wooden live room */
-        blk->rev_decay = 0.28f + sz * 0.28f;
+        blk->rev_decay = 0.26f + sz * 0.24f;
         blk->rev_damp  = 0.42f;
-        blk->rev_diff  = 0.56f;
-        blk->rev_mix   = mix * 0.72f;
+        blk->rev_diff  = 0.54f;
+        blk->rev_mix   = mix * 0.65f;
         break;
     case CV_REV_STUDIO: /* Clean balanced studio chamber */
-        blk->rev_decay = 0.38f + sz * 0.32f;
-        blk->rev_damp  = 0.56f;
-        blk->rev_diff  = 0.64f;
-        blk->rev_mix   = mix * 0.76f;
+        blk->rev_decay = 0.34f + sz * 0.26f;
+        blk->rev_damp  = 0.52f;
+        blk->rev_diff  = 0.60f;
+        blk->rev_mix   = mix * 0.68f;
         break;
     case CV_REV_PLATE:  /* Classic bright EMT-140 gold-foil plate */
-        blk->rev_decay = 0.48f + sz * 0.38f;
-        blk->rev_damp  = 0.76f;
-        blk->rev_diff  = 0.74f;
-        blk->rev_mix   = mix * 0.82f;
+        blk->rev_decay = 0.42f + sz * 0.28f;
+        blk->rev_damp  = 0.68f;
+        blk->rev_diff  = 0.66f;
+        blk->rev_mix   = mix * 0.72f;
         break;
     case CV_REV_STAGE:  /* Warm natural live club / stage space */
-        blk->rev_decay = 0.44f + sz * 0.36f;
-        blk->rev_damp  = 0.50f;
-        blk->rev_diff  = 0.68f;
-        blk->rev_mix   = mix * 0.80f;
+        blk->rev_decay = 0.40f + sz * 0.28f;
+        blk->rev_damp  = 0.48f;
+        blk->rev_diff  = 0.64f;
+        blk->rev_mix   = mix * 0.70f;
         break;
-    case CV_REV_HALL:   /* Lush symphonic concert hall (Lexicon 224) */
-        blk->rev_decay = 0.56f + sz * 0.36f;
+    case CV_REV_HALL:   /* Lush symphonic concert hall (strictly passive) */
+        blk->rev_decay = 0.46f + sz * 0.30f;
         blk->rev_damp  = 0.46f;
-        blk->rev_diff  = 0.72f;
-        blk->rev_mix   = mix * 0.88f;
+        blk->rev_diff  = 0.66f;
+        blk->rev_mix   = mix * 0.75f;
         break;
-    case CV_REV_CATHDR: /* Vast majestic stone cathedral */
-        blk->rev_decay = 0.58f + sz * 0.22f;
+    case CV_REV_CATHDR: /* Vast majestic stone cathedral (strictly passive) */
+        blk->rev_decay = 0.52f + sz * 0.28f;
         blk->rev_damp  = 0.38f;
-        blk->rev_diff  = 0.72f;
-        blk->rev_mix   = mix * 0.85f;
+        blk->rev_diff  = 0.68f;
+        blk->rev_mix   = mix * 0.76f;
         break;
-    case CV_REV_SHIMMR: /* Ethereal octave-up angelic shimmer halo */
-        blk->rev_decay = 0.54f + sz * 0.22f;
-        blk->rev_damp  = 0.54f;
-        blk->rev_diff  = 0.70f;
-        blk->rev_mix   = mix * 0.82f;
-        blk->rev_shim  = 0.24f + sz * 0.20f;
+    case CV_REV_SHIMMR: /* Ethereal feed-forward octave-up shimmer halo */
+        blk->rev_decay = 0.48f + sz * 0.26f;
+        blk->rev_damp  = 0.50f;
+        blk->rev_diff  = 0.66f;
+        blk->rev_mix   = mix * 0.72f;
+        blk->rev_shim  = 0.20f + sz * 0.16f;
         break;
     default:
         break;
@@ -1260,8 +1260,8 @@ void cv_dsp_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     blk.trem_dep = (float)cur_p.tremolo * 0.01f;
 
     blk.dly_tgt = 2400.0f + (float)cur_p.dly_time * 134.0f;
-    blk.dly_fb  = 0.34f + (float)cur_p.dly_mix * 0.0028f;
-    blk.dly_mix = (float)cur_p.dly_mix * 0.0068f;
+    blk.dly_fb  = 0.18f + (float)cur_p.dly_mix * 0.0018f;
+    blk.dly_mix = (float)cur_p.dly_mix * 0.0056f;
     blk.master_tgt = (float)master_q12 * (1.0f / 4096.0f) * 8600000.0f;
 
     det_ratio = fm_exp2f(((float)cur_p.detune * 0.18f) * (1.0f / 1200.0f));
