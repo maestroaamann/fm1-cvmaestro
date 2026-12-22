@@ -1,7 +1,7 @@
 # CVMaestro — Consonant-Vowel Live Performance Synthesizer for M-VAVE FM-1
 name = "CVMAESTRO"
 id_prefix = "FM-1_71"
-author = "maestroaamann"
+author = "Maestro Aamann"
 licence = "MPL-2.0"
 tagline = "Consonant-Vowel live performance polysynth with 16 attack consonants, 16 sustaining vowels, 8 choruses, 8 reverbs, and 64 stage-ready presets"
 description = "Expressive 6-voice Consonant-Vowel (CV) live performance synthesizer for M-VAVE FM-1 combining 16 distinct initial attack transients (Hammer, Tine, Keyclick, Pluck, Pick, Mallet, Chime, Breath, Reed, Brass, Bow, Slap, Tongue, Wood, Analog) with 16 rich sustaining vowel bodies, 8 stereo Chorus/Ensemble/Rotary algorithms, 8 Reverb/Plate/Hall/Shimmer spaces, Stereo Delay, Art-Deco Consonant-Vowel Fusion Stage display, 64 live performance factory presets (P00-P63), and 64 saveable user slots (U00-U63)."

@@ -1,0 +1,10 @@
+{
+  "displayname": "CVMaestro",
+  "what": "Six-voice Consonant-Vowel live performance synthesizer pairing 16 sculpted attack transients with 16 sustaining vowel bodies, 8 chorus and rotary modes, 8 reverb spaces, 64 gig-ready factory presets, and 64 user slots.",
+  "author": "Maestro Aamann",
+  "kinds": [
+    "synth"
+  ],
+  "image": "docs/img/screen-home.png",
+  "color": "#F6CA6C"
+}
