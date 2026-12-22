@@ -1,0 +1,162 @@
+# CVMaestro host simulator verification suite
+wait 900
+expect slot 0
+expect page 0
+expect con 1
+expect vow 0
+expect chr 2
+expect rev 5
+
+# 1. Play 6-voice chord on P00 (CONCRT GRND: HAMMER + GRAND, Dimension-D, Hall)
+wav concrt_grnd.wav
+midi 90 30 6C
+midi 90 37 68
+midi 90 3C 6C
+midi 90 40 70
+midi 90 43 6E
+midi 90 47 6A
+wait 140
+expect voices 6
+shot screen-home.png
+wait 420
+midi 80 30 00
+midi 80 37 00
+midi 80 3C 00
+midi 80 40 00
+midi 80 43 00
+midi 80 47 00
+wait 420
+wavstop
+expect peak_db_min -26
+
+# 2. P09 (GOSPEL FULL: KEYCLK + B3 ORG, Fast Rotary Speaker, Hall)
+midi C0 09 00
+wait 50
+expect slot 9
+expect con 3
+expect vow 2
+expect chr 6
+wav gospel_b3.wav
+midi 90 30 6C
+midi 90 37 68
+midi 90 3B 6C
+midi 90 40 6A
+wait 480
+midi 80 30 00
+midi 80 37 00
+midi 80 3B 00
+midi 80 40 00
+wait 420
+wavstop
+expect peak_db_min -26
+
+# 3. P48 (AAH CHOIR: TONGUE + CHOIR A, Ensemble Chorus, Hall) & P52 (SHIMMER PAD)
+midi C0 30 00
+wait 50
+expect slot 48
+expect vow 11
+wav aah_choir.wav
+midi 90 34 6A
+midi 90 3B 68
+midi 90 40 6C
+midi 90 43 6A
+wait 500
+midi 80 34 00
+midi 80 3B 00
+midi 80 40 00
+midi 80 43 00
+wait 420
+wavstop
+expect peak_db_min -26
+
+midi C0 34 00
+wait 50
+expect slot 52
+expect rev 7
+wav shimmer_pad.wav
+midi 90 30 68
+midi 90 37 64
+midi 90 3E 6C
+wait 520
+midi 80 30 00
+midi 80 37 00
+midi 80 3E 00
+wait 420
+wavstop
+expect peak_db_min -26
+
+# 4. Test instant Consonant/Vowel/Chorus/Reverb swaps on HOME + Category jump on ALGO!
+midi C0 00 00
+wait 50
+turn K1 1
+turn K2 1
+turn K3 2
+turn K4 2
+wait 60
+expect con 2
+expect vow 1
+expect chr 4
+expect rev 7
+expect dirty 1
+
+# Capture EDIT:CON, FX:CHORUS, FX:REVERB, and SAVE screens
+tap EDIT
+wait 60
+expect page 1
+shot screen-con.png
+
+tap FX
+wait 60
+expect page 6
+shot screen-chr.png
+
+tap FX
+wait 60
+expect page 7
+shot screen-rev.png
+
+tap SAVE
+wait 50
+expect savemode 1
+turn PRESET 3
+turn K1 2
+wait 50
+shot screen-save.png
+tap SAVE
+wait 80
+expect savemode 0
+expect dirty 0
+expect slot 67
+reboot
+wait 900
+expect slot 67
+expect con 2
+expect vow 1
+expect chr 4
+expect rev 7
+
+# 5. SEQ bank flip -> Factory P03 (DYNO TINE80) untouched, ALGO jumps to ORGAN (P08)!
+tap SEQ
+wait 60
+expect slot 3
+turn ALGO 1
+wait 60
+expect slot 8
+
+# 6. Built-in live demo playback + MIDI CC control
+midi C0 01 00
+wait 40
+tap PLAY
+wait 60
+expect demo 1
+wav demo.wav
+wait 900
+wavstop
+expect peak_db_min -26
+tap PLAY
+wait 40
+expect demo 0
+
+midi B0 4A 7F
+wait 40
+expect cutoff 100
